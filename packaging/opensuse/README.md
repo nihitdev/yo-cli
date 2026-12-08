@@ -11,6 +11,9 @@ When `Cargo.lock` changes, refresh the source bundle before building:
 bash scripts/opensuse-vendor.sh
 ```
 
+Packaging CI also regenerates this bundle from the locked dependencies before
+building the offline RPM, so dependency PRs cannot use stale vendored sources.
+
 The static repository at `site/public/opensuse/` is RPM-MD metadata generated
 by `createrepo_c`. Both the RPM and `repomd.xml` are signed with the existing
 dedicated yoo RPM key. The public key is safe to commit; the private key never

@@ -3,6 +3,12 @@ name: Packaging
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Package check to run
+        type: choice
+        default: all
+        options: [all, native, metadata, aur, nix, opensuse, alpine, void, snap, flatpak]
   pull_request:
     paths:
       - 'Cargo.*'
@@ -23,6 +29,7 @@ permissions:
 
 jobs:
   native:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'native'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +72,7 @@ jobs:
           if-no-files-found: error
 
   metadata:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'metadata'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -89,6 +97,7 @@ jobs:
           ruby -c target/metadata/homebrew/yoo.rb
 
   aur:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'aur'
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -118,6 +127,7 @@ jobs:
           diff -u /tmp/yoo-generated/aur/.SRCINFO /tmp/generated.SRCINFO
 
   nix:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'nix'
     strategy:
       fail-fast: false
       matrix:
@@ -140,9 +150,13 @@ jobs:
           brew test local/yoo/yoo
 
   opensuse:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'opensuse'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Refresh vendored sources from the locked dependencies
+        run: bash scripts/opensuse-vendor.sh
       - name: Build and install from the static repository in Tumbleweed
         run: |
           set -euo pipefail
@@ -183,6 +197,7 @@ jobs:
             '
 
   alpine:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'alpine'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -209,6 +224,7 @@ jobs:
           if-no-files-found: error
 
   void:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'void'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -229,9 +245,14 @@ jobs:
               xbps-install -Syu xbps
               xbps-install -Syu
               xbps-install -y bash git base-devel zstd
-              useradd -m builder
+              groupadd -f xbuilder
+              useradd -m -G xbuilder builder
+              chown root:xbuilder /usr/bin/xbps-uchroot
+              chmod 4750 /usr/bin/xbps-uchroot
               chown builder:builder /workspace/dist-void
               su builder -c "git clone --depth 1 https://github.com/void-linux/void-packages.git /tmp/void-packages"
+              # The default user-namespace method cannot map UIDs on hosted runners.
+              printf "XBPS_CHROOT_CMD=uchroot\n" >> /tmp/void-packages/etc/conf
               su builder -c "bash /workspace/scripts/void-build.sh"
               xbps-install -y -R /tmp/void-packages/hostdir/binpkgs yoo
               version=$(bash /workspace/scripts/package-version.sh)
@@ -245,6 +266,7 @@ jobs:
           if-no-files-found: error
 
   snap:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'snap'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -260,6 +282,7 @@ jobs:
           if-no-files-found: error
 
   flatpak:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'flatpak'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
