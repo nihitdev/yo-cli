@@ -85,3 +85,20 @@ tar -cf hostdir/binpkgs/yoo-1.2.3_1.x86_64.xbps -C fixture .
     if (scenario === 'success') assert.ok(existsSync(join(workspace, 'dist-void/yoo-1.2.3_1.x86_64.xbps')));
   });
 }
+
+test('Void post-install ships all shell completions without running a target binary', t => {
+  const dir = directory(t);
+  const output = join(dir, 'installed');
+  mkdirSync(output);
+  const result = spawnSync('bash', ['-euc', `
+    vlicense() { :; }
+    vdoc() { :; }
+    vcompletion() { cp "$1" "$COMPLETION_OUTPUT/$2"; }
+    source packaging/void/template.in
+    post_install
+  `], { cwd: root, encoding: 'utf8', env: { ...process.env, COMPLETION_OUTPUT: output } });
+  assert.equal(result.status, 0, result.stderr);
+  for (const [shell, file] of [['bash', 'yoo.bash'], ['zsh', '_yoo'], ['fish', 'yoo.fish']]) {
+    assert.deepEqual(readFileSync(join(output, shell)), readFileSync(join(root, 'packaging/completions', file)));
+  }
+});

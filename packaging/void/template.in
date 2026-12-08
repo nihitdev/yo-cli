@@ -17,8 +17,7 @@ post_install() {
 	vlicense LICENSE
 	vdoc README.md
 
-	for shell in bash zsh fish; do
-		vtargetrun "${DESTDIR}/usr/bin/yoo" completions "${shell}" > "yoo.${shell}"
-		vcompletion "yoo.${shell}" "${shell}" yoo
-	done
+	vcompletion packaging/completions/yoo.bash bash yoo
+	vcompletion packaging/completions/_yoo zsh yoo
+	vcompletion packaging/completions/yoo.fish fish yoo
 }
