@@ -14,6 +14,9 @@ updates:
       react:
         patterns: [react, react-dom, "@types/react", "@types/react-dom"]
     ignore:
+      # Next's installed React lint plugin does not support ESLint 10 yet.
+      - dependency-name: eslint
+        versions: [">=10"]
       # Keep type definitions aligned with the Node.js 24 runtime in CI.
       - dependency-name: "@types/node"
         versions: [">=25"]

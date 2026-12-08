@@ -18,7 +18,9 @@ tested separately in CI. To reproduce that check, install it with
 `rustup toolchain install 1.85.0 --profile minimal`, then run
 `cargo +1.85.0 test --locked`.
 
-Run the CLI checks with Node.js 24 and Bash installed:
+Run the CLI checks with Node.js 24, Bash, and GnuPG (`gpg`, `gpgv`, and
+`gpgconf`) installed. Signature regression tests create disposable test keys;
+they do not use your personal signing keys.
 
 ```bash
 bash scripts/check.sh
