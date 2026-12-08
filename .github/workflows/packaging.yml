@@ -225,10 +225,10 @@ jobs:
             -v "$GITHUB_WORKSPACE:/workspace" \
             -e RELEASE_TAG \
             ghcr.io/void-linux/void-glibc-full:latest \
-            bash -euxo pipefail -c '
+            sh -euxc '
               xbps-install -Syu xbps
               xbps-install -Syu
-              xbps-install -y git base-devel zstd
+              xbps-install -y bash git base-devel zstd
               useradd -m builder
               chown builder:builder /workspace/dist-void
               su builder -c "git clone --depth 1 https://github.com/void-linux/void-packages.git /tmp/void-packages"

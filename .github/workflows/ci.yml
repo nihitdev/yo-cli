@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
+      - name: Install APT verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils gnupg
       - run: bash scripts/check-shell.sh
       - run: node --test scripts/*.test.mjs
       - run: bash scripts/check-completions.sh

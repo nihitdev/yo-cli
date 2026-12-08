@@ -62,23 +62,25 @@ sed "s/@FINGERPRINT@/$APT_SIGNING_FINGERPRINT/g" packaging/apt/setup.sh.in > "$s
     -o APT::FTPArchive::Release::Acquire-By-Hash=yes \
     -o "APT::FTPArchive::Release::Valid-Until=$(date -u -R -d '+30 days')" \
     release dists/stable > Release.new
-  # Cleartext signature extraction omits the final line ending. Canonicalize
-  # once, before either signature, so both forms verify against identical bytes.
-  release_content=$(< Release.new)
-  printf '%s' "$release_content" > Release.new
-  mv Release.new dists/stable/Release
-  for mode in detached clear; do
-    args=(--armor --detach-sign --output dists/stable/Release.gpg)
-    if [[ "$mode" == clear ]]; then args=(--clearsign --output dists/stable/InRelease); fi
-    printf '%s\n' "${APT_SIGNING_PASSPHRASE:-}" |
-      gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
-        --local-user "$APT_SIGNING_FINGERPRINT" --digest-algo SHA256 \
-        "${args[@]}" dists/stable/Release
-  done
+  # GnuPG versions differ in how cleartext extraction handles the terminal LF.
+  # Derive Release from the verified cleartext, then sign those exact bytes.
+  printf '%s\n' "${APT_SIGNING_PASSPHRASE:-}" |
+    gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+      --local-user "$APT_SIGNING_FINGERPRINT" --digest-algo SHA256 \
+      --clearsign --output dists/stable/InRelease Release.new
   gpgv --keyring "$stage/yoo-archive-keyring.gpg" \
     --output "$stage/Release.verified" dists/stable/InRelease
-  cmp "$stage/Release.verified" dists/stable/Release
-  rm "$stage/Release.verified"
+  # Permit only terminal newline canonicalization, never a changed payload.
+  [[ "$(< Release.new)" == "$(< "$stage/Release.verified")" ]] || {
+    echo 'Verified InRelease payload differs from generated Release' >&2
+    exit 1
+  }
+  mv "$stage/Release.verified" dists/stable/Release
+  rm Release.new
+  printf '%s\n' "${APT_SIGNING_PASSPHRASE:-}" |
+    gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+      --local-user "$APT_SIGNING_FINGERPRINT" --digest-algo SHA256 \
+      --armor --detach-sign --output dists/stable/Release.gpg dists/stable/Release
   gpgv --keyring "$stage/yoo-archive-keyring.gpg" dists/stable/Release.gpg dists/stable/Release
 )
 # Vercel deploys this whole tree atomically; do not upload files individually.

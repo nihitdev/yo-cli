@@ -3,9 +3,23 @@ updates:
   - package-ecosystem: cargo
     directory: /
     schedule: { interval: weekly }
+    # ignore 0.4.26+ uses language features newer than the Rust 1.85 MSRV.
+    ignore:
+      - dependency-name: ignore
+        versions: [">=0.4.26"]
   - package-ecosystem: npm
     directory: /site
     schedule: { interval: weekly }
+    groups:
+      react:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom"]
+    ignore:
+      # Keep type definitions aligned with the Node.js 24 runtime in CI.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
+      # The installed TypeScript ESLint parser requires TypeScript <6.1.
+      - dependency-name: typescript
+        versions: [">=6.1"]
   - package-ecosystem: npm
     directory: /packages/npm
     schedule: { interval: weekly }
