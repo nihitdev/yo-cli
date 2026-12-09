@@ -100,3 +100,16 @@ jobs:
             git commit -m 'Update signed yoo openSUSE repository'
             bash scripts/push-repository-update.sh "site/public/opensuse"
           fi
+      - name: Publish the same signed packages for Fedora DNF
+        if: steps.credentials.outputs.enabled == 'true'
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          cmp site/public/opensuse/RPM-GPG-KEY-yoo site/public/rpm/RPM-GPG-KEY-yoo
+          cp -a site/public/opensuse/packages site/public/opensuse/repodata site/public/rpm/
+          git add site/public/rpm
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update signed yoo Fedora RPM repository'
+            bash scripts/push-repository-update.sh "site/public/rpm"
+          fi

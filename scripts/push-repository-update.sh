@@ -4,7 +4,7 @@ set -euo pipefail
 repository_path=${1:?usage: push-repository-update.sh REPOSITORY_PATH}
 : "${BRANCH:?set the destination branch}"
 case "$repository_path" in
-  site/public/apt|site/public/alpine|site/public/opensuse) ;;
+  site/public/apt|site/public/alpine|site/public/opensuse|site/public/rpm) ;;
   *) echo 'Unexpected repository path' >&2; exit 1 ;;
 esac
 
