@@ -5,7 +5,8 @@ use std::io::IsTerminal;
 
 use crate::{
     args::{
-        self, Command, FetchOptions, ProjectOptions, RunOptions, SessionOptions, SnapshotCommand,
+        self, Command, DoctorOptions, FetchOptions, ProjectOptions, RunOptions, SessionOptions,
+        SnapshotCommand,
     },
     config::{self, WriteResult},
     content, doctor, editor, fetch, git, project, snapshot, timer, tips,
@@ -20,17 +21,23 @@ pub fn execute(command: Command) -> Result<(), Box<dyn Error>> {
             println!("{}", config::config_path().display());
             Ok(())
         }
-        Command::Doctor => {
-            let directory = std::env::current_dir()?;
-            let report = doctor::collect(&directory);
-            doctor::print(&report);
-            report.result()?;
-            Ok(())
+        Command::InDirectory(directories, command) => {
+            for directory in directories {
+                std::env::set_current_dir(&directory).map_err(|error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!("cannot change directory to `{directory}`: {error}"),
+                    )
+                })?;
+            }
+            execute(*command)
         }
+        Command::Doctor(options) => run_doctor(options),
         Command::Edit(options) => edit(options.editor.as_deref()),
         Command::Fetch(options) => run_fetch(options),
         Command::Project(options) => run_project(options),
-        Command::Snapshot(action) => run_snapshot(action),
+        Command::Snapshot(action) => run_snapshot(action, false),
+        Command::SnapshotJson(action) => run_snapshot(action, true),
         Command::Session(options) => session(options),
         Command::Tip(pack) => print_tip(pack),
         Command::Tips => list_tips(),
@@ -49,40 +56,127 @@ pub fn execute(command: Command) -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn run_snapshot(action: SnapshotCommand) -> Result<(), Box<dyn Error>> {
+fn print_json(value: &impl serde::Serialize) -> Result<(), Box<dyn Error>> {
+    println!("{}", serde_json::to_string_pretty(value)?);
+    Ok(())
+}
+
+fn run_doctor(options: DoctorOptions) -> Result<(), Box<dyn Error>> {
     let directory = std::env::current_dir()?;
-    let config = config::load()?;
-    let ui = ui_for_display(&config, None, false, 0)?;
+    if !options.all {
+        let report = doctor::collect(&directory);
+        if options.json {
+            print_json(&doctor::json_value(&report, &directory))?;
+        } else {
+            doctor::print(&report);
+        }
+        report.result()?;
+        return Ok(());
+    }
+    let (projects, errors) = project::discover(&directory);
+    let mut paths = std::collections::BTreeSet::from([directory.clone()]);
+    paths.extend(
+        projects
+            .into_iter()
+            .map(|p| std::path::PathBuf::from(p.directory)),
+    );
+    let mut reports = Vec::new();
+    let (mut passed, mut warnings, mut failed) = (0, 0, 0);
+    for path in paths {
+        let report = doctor::collect(&path);
+        passed += report.pass_count();
+        warnings += report.warn_count();
+        failed += report.fail_count();
+        if !options.json {
+            println!("\nProject: {}", path.display());
+            doctor::print(&report);
+        }
+        reports.push(doctor::json_value(&report, &path));
+    }
+    if options.json {
+        print_json(
+            &serde_json::json!({ "schema_version": 1, "yoo_version": env!("CARGO_PKG_VERSION"),
+            "root": directory, "reports": reports, "errors": errors,
+            "summary": { "passed": passed, "warnings": warnings, "failed": failed } }),
+        )?;
+    } else {
+        for error in &errors {
+            eprintln!("{error}");
+        }
+    }
+    if failed != 0 || !errors.is_empty() {
+        return Err("workspace doctor checks failed".into());
+    }
+    Ok(())
+}
+
+fn run_snapshot(action: SnapshotCommand, json: bool) -> Result<(), Box<dyn Error>> {
+    let directory = std::env::current_dir()?;
+    let ui = if json {
+        None
+    } else {
+        Some(ui_for_display(&config::load()?, None, false, 0)?)
+    };
+    let envelope = |action: &str, value: serde_json::Value| {
+        serde_json::json!({
+            "schema_version": 1, "yoo_version": env!("CARGO_PKG_VERSION"), "action": action, "data": value
+        })
+    };
     match action {
         SnapshotCommand::Save => {
             let saved = snapshot::save(&directory)?;
-            ui.heading("yoo snapshot — saved")?;
-            snapshot::print_saved(&saved, &ui)?;
-        }
-        SnapshotCommand::List => snapshot::print_list(&snapshot::load_all(&directory)?, &ui)?,
-        SnapshotCommand::Compare => {
-            let snapshots = snapshot::load_all(&directory)?;
-            let [newest, older, ..] = snapshots.as_slice() else {
-                return Err("at least two snapshots are required for comparison".into());
-            };
-            snapshot::print_compare(older, newest, &ui)?;
-        }
-        SnapshotCommand::CompareSelected(old, new) => {
-            let old = snapshot::load(&directory, &old)?;
-            let new = snapshot::load(&directory, &new)?;
-            snapshot::print_compare(&old, &new, &ui)?;
-        }
-        SnapshotCommand::CompareCurrent(id) => {
-            let old = if let Some(id) = id {
-                snapshot::load(&directory, &id)?
+            if let Some(ui) = &ui {
+                ui.heading("yoo snapshot — saved")?;
+                snapshot::print_saved(&saved, ui)?;
             } else {
-                snapshot::load_all(&directory)?
-                    .into_iter()
-                    .next()
-                    .ok_or("at least one saved snapshot is required")?
+                print_json(&envelope("save", serde_json::to_value(&saved)?))?;
+            }
+        }
+        SnapshotCommand::List => {
+            let snapshots = snapshot::load_all(&directory)?;
+            if let Some(ui) = &ui {
+                snapshot::print_list(&snapshots, ui)?;
+            } else {
+                print_json(&envelope("list", serde_json::to_value(&snapshots)?))?;
+            }
+        }
+        action => {
+            let (old, new) = match action {
+                SnapshotCommand::Compare => {
+                    let mut snapshots = snapshot::load_all(&directory)?.into_iter();
+                    let new = snapshots
+                        .next()
+                        .ok_or("at least two snapshots are required for comparison")?;
+                    let old = snapshots
+                        .next()
+                        .ok_or("at least two snapshots are required for comparison")?;
+                    (old, new)
+                }
+                SnapshotCommand::CompareSelected(old, new) => (
+                    snapshot::load(&directory, &old)?,
+                    snapshot::load(&directory, &new)?,
+                ),
+                SnapshotCommand::CompareCurrent(id) => {
+                    let old = if let Some(id) = id {
+                        snapshot::load(&directory, &id)?
+                    } else {
+                        snapshot::load_all(&directory)?
+                            .into_iter()
+                            .next()
+                            .ok_or("at least one saved snapshot is required")?
+                    };
+                    (old, snapshot::Snapshot::collect(&directory)?)
+                }
+                _ => unreachable!(),
             };
-            let current = snapshot::Snapshot::collect(&directory)?;
-            snapshot::print_compare(&old, &current, &ui)?;
+            if let Some(ui) = &ui {
+                snapshot::print_compare(&old, &new, ui)?;
+            } else {
+                print_json(&envelope(
+                    "compare",
+                    serde_json::json!({"old": old, "new": new, "comparison": snapshot::Snapshot::compare(&old, &new)}),
+                ))?;
+            }
         }
     }
     Ok(())
@@ -201,6 +295,29 @@ fn run_fetch(options: FetchOptions) -> Result<(), Box<dyn Error>> {
 
 fn run_project(options: ProjectOptions) -> Result<(), Box<dyn Error>> {
     let directory = std::env::current_dir()?;
+    if options.all {
+        let report = project::collect_workspace(&directory);
+        if options.json {
+            print_json(&report)?;
+        } else {
+            let ui = ui_for_project(&config::load()?, &options)?;
+            if report.projects.is_empty() {
+                ui.info("○", "Projects:", "none detected")?;
+            }
+            for project in &report.projects {
+                ui.info("📂", "Directory:", &project.project.directory)?;
+                project::print(project, &ui)?;
+                ui.blank_line()?;
+            }
+            for error in &report.errors {
+                eprintln!("{error}");
+            }
+        }
+        if !report.errors.is_empty() {
+            return Err("some workspace projects could not be inspected".into());
+        }
+        return Ok(());
+    }
     let report = project::collect(&directory)?;
 
     if options.json {

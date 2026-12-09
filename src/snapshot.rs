@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -7,13 +8,15 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{fetch, git, project, ui::Ui};
+use crate::{git, project, toolchain, ui::Ui};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ToolVersions {
     pub rustc: Option<String>,
     pub cargo: Option<String>,
     pub git: Option<String>,
+    #[serde(default, flatten)]
+    pub other: BTreeMap<String, Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -32,8 +35,9 @@ pub struct Snapshot {
     pub tools: ToolVersions,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SnapshotComparison {
+    pub latest_commit_hash: Option<(Option<String>, Option<String>)>,
     pub branch: Option<(String, String)>,
     pub changed_files: Option<(usize, usize)>,
     pub source_files_difference: i128,
@@ -44,7 +48,20 @@ pub struct SnapshotComparison {
 impl Snapshot {
     pub fn collect(directory: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let project_report = project::collect(directory)?;
-        let environment = fetch::collect_environment();
+        let mut tools = ToolVersions::default();
+        let mut probes = vec![toolchain::git_tool()];
+        probes.extend(toolchain::project_tools(directory));
+        for tool in probes {
+            let version = toolchain::probe(directory, &tool).ok();
+            match tool.key {
+                "rustc" => tools.rustc = version,
+                "cargo" => tools.cargo = version,
+                "git" => tools.git = version,
+                key => {
+                    tools.other.insert(key.to_owned(), version);
+                }
+            }
+        }
         let commit = if project_report.git.is_some() {
             git::latest_commit(directory)?
         } else {
@@ -62,16 +79,12 @@ impl Snapshot {
             latest_commit_message: commit.map(|commit| commit.message),
             source_file_count: project_report.source.files,
             source_line_count: project_report.source.lines,
-            tools: ToolVersions {
-                rustc: environment.rustc,
-                cargo: environment.cargo,
-                git: environment.git,
-            },
+            tools,
         })
     }
 
     pub fn compare(old: &Self, new: &Self) -> SnapshotComparison {
-        let changed_versions = [
+        let mut changed_versions: Vec<_> = [
             (
                 "Project",
                 old.project_version.clone(),
@@ -85,7 +98,26 @@ impl Snapshot {
         .filter(|(_, before, after)| before != after)
         .map(|(name, before, after)| (name.to_owned(), before, after))
         .collect();
+        let keys: BTreeSet<_> = old
+            .tools
+            .other
+            .keys()
+            .chain(new.tools.other.keys())
+            .collect();
+        for key in keys {
+            let before = old.tools.other.get(key).cloned().flatten();
+            let after = new.tools.other.get(key).cloned().flatten();
+            if before != after {
+                changed_versions.push((key.clone(), before, after));
+            }
+        }
         SnapshotComparison {
+            latest_commit_hash: (old.latest_commit_hash != new.latest_commit_hash).then(|| {
+                (
+                    old.latest_commit_hash.clone(),
+                    new.latest_commit_hash.clone(),
+                )
+            }),
             branch: (old.git_branch != new.git_branch).then(|| {
                 (
                     display_option(&old.git_branch),
@@ -335,8 +367,34 @@ mod tests {
                 rustc: Some("rustc 1".into()),
                 cargo: Some("cargo 1".into()),
                 git: Some("git 1".into()),
+                other: BTreeMap::new(),
             },
         }
+    }
+
+    #[test]
+    fn legacy_tool_versions_and_added_removed_runtimes_remain_compatible() {
+        let tools: ToolVersions =
+            serde_json::from_str(r#"{"rustc":"rustc 1.85.0","cargo":null,"git":null}"#).unwrap();
+        assert!(tools.other.is_empty());
+        let mut old = sample(1, 0, 0);
+        old.tools = tools;
+        let mut new = old.clone();
+        new.tools
+            .other
+            .insert("node".into(), Some("v24.10.0".into()));
+        let comparison = Snapshot::compare(&old, &new);
+        assert!(comparison.changed_versions.contains(&(
+            "node".into(),
+            None,
+            Some("v24.10.0".into())
+        )));
+        let comparison = Snapshot::compare(&new, &old);
+        assert!(comparison.changed_versions.contains(&(
+            "node".into(),
+            Some("v24.10.0".into()),
+            None
+        )));
     }
 
     #[test]

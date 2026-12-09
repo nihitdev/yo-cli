@@ -19,10 +19,17 @@ pub struct FetchOptions {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProjectOptions {
+    pub all: bool,
     pub no_art: bool,
     pub plain: bool,
     pub theme: Option<String>,
     pub json: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DoctorOptions {
+    pub json: bool,
+    pub all: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -49,11 +56,13 @@ pub enum Command {
     Run(RunOptions),
     Init,
     ConfigPath,
-    Doctor,
+    Doctor(DoctorOptions),
     Edit(EditOptions),
     Fetch(FetchOptions),
     Project(ProjectOptions),
     Snapshot(SnapshotCommand),
+    SnapshotJson(SnapshotCommand),
+    InDirectory(Vec<String>, Box<Command>),
     Session(SessionOptions),
     Tip(Option<String>),
     Tips,
@@ -63,6 +72,47 @@ pub enum Command {
 }
 
 pub fn parse(arguments: &[String]) -> Result<Command, String> {
+    let mut filtered = Vec::new();
+    let mut directories = Vec::new();
+    let mut index = 0;
+    while index < arguments.len() {
+        let value = &arguments[index];
+        if value == "-C" || value == "--directory" {
+            index += 1;
+            let directory = arguments
+                .get(index)
+                .filter(|s| !s.is_empty() && !s.starts_with('-'))
+                .ok_or_else(|| format!("{value} needs a directory"))?;
+            directories.push(directory.clone());
+        } else if let Some(directory) = value.strip_prefix("--directory=") {
+            if directory.is_empty() {
+                return Err("--directory cannot be empty".into());
+            }
+            directories.push(directory.to_owned());
+        } else {
+            filtered.push(value.clone());
+            // Values belonging to another flag are never global flags themselves.
+            if matches!(
+                value.as_str(),
+                "--name" | "--theme" | "--editor" | "--minutes"
+            ) {
+                if let Some(next) = arguments.get(index + 1) {
+                    filtered.push(next.clone());
+                    index += 1;
+                }
+            }
+        }
+        index += 1;
+    }
+    let command = parse_command(&filtered)?;
+    if directories.is_empty() {
+        Ok(command)
+    } else {
+        Ok(Command::InDirectory(directories, Box::new(command)))
+    }
+}
+
+fn parse_command(arguments: &[String]) -> Result<Command, String> {
     if arguments.is_empty() {
         return Ok(Command::Run(RunOptions::default()));
     }
@@ -71,7 +121,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, String> {
         "help" | "--help" | "-h" => require_standalone(arguments, Command::Help),
         "init" | "--init" => require_standalone(arguments, Command::Init),
         "config" | "--config" => require_standalone(arguments, Command::ConfigPath),
-        "doctor" => require_standalone(arguments, Command::Doctor),
+        "doctor" => parse_doctor(&arguments[1..]),
         "edit" => parse_edit(&arguments[1..]),
         "fetch" | "status" => parse_fetch(&arguments[1..]),
         "project" => parse_project(&arguments[1..]),
@@ -85,7 +135,35 @@ pub fn parse(arguments: &[String]) -> Result<Command, String> {
     }
 }
 
+fn parse_doctor(arguments: &[String]) -> Result<Command, String> {
+    let mut options = DoctorOptions::default();
+    for argument in arguments {
+        match argument.as_str() {
+            "--json" => options.json = true,
+            "--all" => options.all = true,
+            other => return Err(format!("unknown doctor option `{other}`")),
+        }
+    }
+    Ok(Command::Doctor(options))
+}
+
 fn parse_snapshot(arguments: &[String]) -> Result<Command, String> {
+    let json = arguments.iter().any(|s| s == "--json");
+    let filtered: Vec<String> = arguments
+        .iter()
+        .filter(|s| *s != "--json")
+        .cloned()
+        .collect();
+    let command = parse_snapshot_action(&filtered)?;
+    if json {
+        if let Command::Snapshot(action) = command {
+            return Ok(Command::SnapshotJson(action));
+        }
+    }
+    Ok(command)
+}
+
+fn parse_snapshot_action(arguments: &[String]) -> Result<Command, String> {
     match arguments {
         [] => Ok(Command::Snapshot(SnapshotCommand::Save)),
         [subcommand] if subcommand == "list" => Ok(Command::Snapshot(SnapshotCommand::List)),
@@ -206,6 +284,7 @@ fn parse_project(arguments: &[String]) -> Result<Command, String> {
             "--no-art" => options.no_art = true,
             "--plain" => options.plain = true,
             "--json" => options.json = true,
+            "--all" => options.all = true,
             "--theme" => {
                 index += 1;
                 options.theme = Some(required_value(arguments, index, "--theme")?);
@@ -304,18 +383,18 @@ pub fn help_text() -> &'static str {
 
 USAGE:
   yoo [OPTIONS]
-  yoo <COMMAND>
+  yoo [-C <DIR>] <COMMAND>
 
-Commands inspect the current directory; change directory first to inspect another project.
+Use -C <DIR> or --directory <DIR> to inspect another directory. Repeat -C for relative steps.
 
 COMMANDS:
   init                    Create the default TOML config and a sample community tip pack
   config                  Print the TOML config file location
-  doctor                  Check development setup (exit 1 if any check fails)
+  doctor [--all] [--json]  Check tools and required versions (exit 1 on failures)
   edit [OPTIONS]          Open the current directory in your preferred editor
   fetch [OPTIONS]         Show developer environment and current-project information
   status [OPTIONS]        Alias for `yoo fetch`
-  project [OPTIONS]       Show a structured overview of the current project
+  project [OPTIONS]       Show an overview; --all discovers nested projects
   snapshot [ACTION]       Save or inspect local project snapshots (list, compare)
   snapshot compare OLD NEW Compare saved snapshot IDs
   snapshot compare [ID] --current Compare a snapshot with current project
@@ -325,6 +404,16 @@ COMMANDS:
   completions <SHELL>     Generate completions for Bash, Zsh, Fish, or PowerShell
   version                 Print version
   help                    Print this help message
+
+GLOBAL OPTIONS:
+  -C, --directory <DIR>   Run in another directory (before or after the command)
+
+PROJECT OPTIONS:
+  --all                   Discover all projects, respecting ignore rules
+
+DOCTOR / SNAPSHOT OPTIONS:
+  --json                  Print structured JSON (no decoration)
+  doctor --all            Check every discovered project
 
 FETCH / PROJECT OPTIONS:
   --json                  Print machine-readable JSON with no decoration

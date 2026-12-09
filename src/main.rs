@@ -12,6 +12,7 @@ mod project;
 mod snapshot;
 mod timer;
 mod tips;
+mod toolchain;
 mod ui;
 
 use std::{env, process::exit};

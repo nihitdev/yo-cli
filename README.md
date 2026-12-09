@@ -160,6 +160,21 @@ yoo doctor
 yoo fetch
 ```
 
+### Inspect another directory or a whole workspace
+
+```bash
+yoo -C ~/projects/example project --all
+yoo -C ~/projects/example doctor --all --json
+yoo doctor --json
+yoo snapshot list --json
+```
+
+Doctor checks declared runtime versions and suggests how to fix missing or
+incompatible tools. Workspace reports include nested projects and mixed-language
+roots. Snapshots capture the tools used by the detected languages, and all
+snapshot actions support JSON. See the [command reference](docs/commands.md)
+for supported version declarations and JSON fields.
+
 ### Save a snapshot, then compare
 
 Save a local report before you start working:

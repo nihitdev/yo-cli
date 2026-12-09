@@ -41,11 +41,25 @@ const DISPLAY_OPTIONS: &str = "--json --no-art --plain --theme";
 const RUN_OPTIONS: &str = "--fast --no-art --plain --name --theme -h --help -V --version";
 
 const BASH: &str = r#"_yoo() {
-  local current previous command
+  local current previous command i skip
   COMPREPLY=()
   current="${COMP_WORDS[COMP_CWORD]}"
   previous="${COMP_WORDS[COMP_CWORD-1]}"
-  command="${COMP_WORDS[1]}"
+  command=""
+  skip=0
+  for ((i=1; i<COMP_CWORD; i++)); do
+    if ((skip)); then skip=0; continue; fi
+    case "${COMP_WORDS[i]}" in
+      -C|--directory) skip=1 ;;
+      --directory=*) ;;
+      -*) ;;
+      *) command="${COMP_WORDS[i]}"; break ;;
+    esac
+  done
+  if [[ "$previous" == "-C" || "$previous" == "--directory" ]]; then
+    COMPREPLY=( $(compgen -d -- "$current") )
+    return
+  fi
 
   if [[ "$previous" == "completions" ]]; then
     COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "$current") )
@@ -58,14 +72,18 @@ const BASH: &str = r#"_yoo() {
   fi
 
   case "$command" in
-    fetch|status|project)
+    fetch|status)
       COMPREPLY=( $(compgen -W "--json --no-art --plain --theme" -- "$current") ) ;;
+    project)
+      COMPREPLY=( $(compgen -W "--all --json --no-art --plain --theme -C --directory" -- "$current") ) ;;
+    doctor)
+      COMPREPLY=( $(compgen -W "--all --json -C --directory" -- "$current") ) ;;
     snapshot)
-      COMPREPLY=( $(compgen -W "list compare --current" -- "$current") ) ;;
+      COMPREPLY=( $(compgen -W "list compare --current --json -C --directory" -- "$current") ) ;;
     session)
       COMPREPLY=( $(compgen -W "--minutes" -- "$current") ) ;;
     *)
-      COMPREPLY=( $(compgen -W "init config doctor edit fetch status project snapshot session tip tips completions version help --fast --no-art --plain --name --theme -h --help -V --version" -- "$current") ) ;;
+      COMPREPLY=( $(compgen -W "init config doctor edit fetch status project snapshot session tip tips completions version help -C --directory --fast --no-art --plain --name --theme -h --help -V --version" -- "$current") ) ;;
   esac
 }
 complete -F _yoo yoo
@@ -75,6 +93,15 @@ const ZSH: &str = r#"#compdef yoo
 
 _yoo() {
   local -a commands themes shells
+  local selected="" word skip=0
+  for word in "${words[@]:1}"; do
+    if ((skip)); then skip=0; continue; fi
+    case "$word" in
+      -C|--directory) skip=1 ;;
+      --directory=*|-*) ;;
+      *) selected="$word"; break ;;
+    esac
+  done
   commands=(
     'init:Create the default config and sample tip pack'
     'config:Print the config file location'
@@ -95,6 +122,7 @@ _yoo() {
   shells=(bash zsh fish powershell)
 
   _arguments -C \
+    '*'{-C,--directory}'[inspect a directory]:directory:_directories' \
     '--fast[skip the typewriter animation]' \
     '--no-art[hide the ASCII logo]' \
     '--plain[disable ANSI colours]' \
@@ -106,12 +134,14 @@ _yoo() {
   case "$state" in
     command) _describe 'command' commands ;;
     args)
-      case "$words[2]" in
-        fetch|status|project)
+      case "$selected" in
+        fetch|status)
           _arguments '--json[machine-readable JSON]' '--no-art[hide art]' '--plain[disable colours]' '--theme[override theme]:theme:($themes)' ;;
+        project) _arguments '--all[discover nested projects]' '--json[machine-readable JSON]' '--no-art[hide art]' '--plain[disable colours]' '--theme[override theme]:theme:($themes)' ;;
+        doctor) _arguments '--all[check nested projects]' '--json[machine-readable JSON]' ;;
         session) _arguments '--minutes[session length]:minutes:' '1:minutes:' ;;
         edit) _arguments '--editor[use a specific editor]:editor:_command_names' ;;
-        snapshot) _values 'action' 'list' 'compare' '--current' ;;
+        snapshot) _values 'action' 'list' 'compare' '--current' '--json' ;;
         completions) _values 'shell' $shells ;;
       esac ;;
   esac
@@ -121,6 +151,9 @@ _yoo "$@"
 "#;
 
 const FISH: &str = r#"complete -c yoo -f
+complete -c yoo -s C -l directory -r -a '(__fish_complete_directories)' -d 'Inspect a directory'
+complete -c yoo -n '__fish_seen_subcommand_from project doctor' -l all -d 'Include nested projects'
+complete -c yoo -n '__fish_seen_subcommand_from doctor snapshot' -l json -d 'Print machine-readable JSON'
 complete -c yoo -n '__fish_use_subcommand' -a init -d 'Create the default config and sample tip pack'
 complete -c yoo -n '__fish_use_subcommand' -a config -d 'Print the config file location'
 complete -c yoo -n '__fish_use_subcommand' -a doctor -d 'Check tools and project setup'
@@ -161,15 +194,22 @@ const POWERSHELL: &str = r#"Register-ArgumentCompleter -Native -CommandName yoo 
   $shells = 'bash','zsh','fish','powershell'
   $tokens = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
   $previous = if ($tokens.Count -gt 1) { $tokens[-2] } else { '' }
-  $command = if ($tokens.Count -gt 1) { $tokens[1] } else { '' }
+  $command = ''
+  for ($i = 1; $i -lt $tokens.Count; $i++) {
+    if ($tokens[$i] -in @('-C','--directory')) { $i++; continue }
+    if ($tokens[$i] -like '--directory=*') { continue }
+    if ($tokens[$i] -in $commands) { $command = $tokens[$i]; break }
+  }
 
   if ($previous -eq 'completions') { $values = $shells }
   elseif ($previous -eq '--theme') { $values = $themes }
-  elseif ($command -in @('fetch','status','project')) { $values = '--json','--no-art','--plain','--theme' }
-  elseif ($command -eq 'snapshot') { $values = 'list','compare','--current' }
+  elseif ($command -in @('fetch','status')) { $values = '--json','--no-art','--plain','--theme' }
+  elseif ($command -eq 'project') { $values = '--all','--json','--no-art','--plain','--theme' }
+  elseif ($command -eq 'doctor') { $values = '--all','--json' }
+  elseif ($command -eq 'snapshot') { $values = 'list','compare','--current','--json' }
   elseif ($command -eq 'session') { $values = '--minutes' }
   elseif ($command -eq 'edit') { $values = '--editor' }
-  else { $values = $commands + @('--fast','--no-art','--plain','--name','--theme','-h','--help','-V','--version') }
+  else { $values = $commands + @('-C','--directory','--fast','--no-art','--plain','--name','--theme','-h','--help','-V','--version') }
 
   $values | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
     [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)

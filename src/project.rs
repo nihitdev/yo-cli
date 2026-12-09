@@ -1,4 +1,4 @@
-use std::{fs, io, path::Path};
+use std::{collections::BTreeSet, fs, io, path::Path};
 
 use serde::Serialize;
 
@@ -50,8 +50,13 @@ pub struct ProjectFiles {
 }
 
 pub fn collect(directory: &Path) -> Result<ProjectReport, crate::process::CommandError> {
-    let detected = fetch::detect_project(directory);
+    collect_detected(directory, fetch::detect_project(directory))
+}
 
+fn collect_detected(
+    directory: &Path,
+    detected: fetch::ProjectInfo,
+) -> Result<ProjectReport, crate::process::CommandError> {
     let manifest_contents = detected
         .manifest
         .as_deref()
@@ -117,6 +122,70 @@ pub fn collect(directory: &Path) -> Result<ProjectReport, crate::process::Comman
             ci: has_ci_workflow(directory),
         },
     })
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkspaceReport {
+    pub schema_version: u8,
+    pub yoo_version: String,
+    pub root: String,
+    pub projects: Vec<ProjectReport>,
+    pub errors: Vec<String>,
+}
+
+/// Find manifests without following symlinks or entering ignored/build directories.
+pub fn discover(directory: &Path) -> (Vec<fetch::ProjectInfo>, Vec<String>) {
+    let mut directories = BTreeSet::from([directory.to_path_buf()]);
+    let mut errors = Vec::new();
+    let walker = ignore::WalkBuilder::new(directory)
+        .hidden(false)
+        .require_git(false)
+        .follow_links(false)
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !entry
+                    .file_type()
+                    .is_some_and(|kind| kind.is_dir() && should_skip_directory(entry.path()))
+        })
+        .build();
+    for entry in walker {
+        match entry {
+            Ok(entry)
+                if entry.file_type().is_some_and(|kind| kind.is_file())
+                    && fetch::is_project_manifest(entry.path()) =>
+            {
+                if let Some(parent) = entry.path().parent() {
+                    directories.insert(parent.to_owned());
+                }
+            }
+            Err(error) => errors.push(error.to_string()),
+            _ => {}
+        }
+    }
+    let projects = directories
+        .into_iter()
+        .flat_map(|dir| fetch::detect_projects(&dir))
+        .collect();
+    (projects, errors)
+}
+
+pub fn collect_workspace(directory: &Path) -> WorkspaceReport {
+    let (detected, mut errors) = discover(directory);
+    let mut projects = Vec::new();
+    for info in detected {
+        let path = std::path::PathBuf::from(&info.directory);
+        match collect_detected(&path, info) {
+            Ok(report) => projects.push(report),
+            Err(error) => errors.push(format!("{}: {error}", path.display())),
+        }
+    }
+    WorkspaceReport {
+        schema_version: 1,
+        yoo_version: env!("CARGO_PKG_VERSION").into(),
+        root: directory.display().to_string(),
+        projects,
+        errors,
+    }
 }
 
 pub fn to_json(report: &ProjectReport) -> Result<String, serde_json::Error> {

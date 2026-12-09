@@ -3,8 +3,11 @@
 [← Back to yoo](../README.md)
 
 Detection reads markers in the current directory without running project build
-scripts. In mixed projects, the first matching marker below wins; yoo does not
-aggregate multiple languages or search parent directories for a manifest.
+scripts. By default, the first matching marker below selects the primary project.
+`project --all` discovers every supported project in the selected directory and
+its nested directories, including multiple languages sharing one directory.
+Doctor and snapshots check tools for all languages detected in their inspected
+directory. Project detection does not search parent directories for manifests.
 
 | Project type | Markers (in precedence order) | Package/build tool |
 | --- | --- | --- |

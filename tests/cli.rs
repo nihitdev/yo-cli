@@ -473,3 +473,161 @@ fn snapshots_ignore_themselves_without_changing_project_ignore_rules() {
         assert_eq!(snapshot["git_changed_files"], 1);
     }
 }
+
+#[test]
+fn directory_selection_and_workspace_discovery_are_consistent() {
+    let root = tempfile::tempdir().unwrap();
+    let nested = root.path().join("workspace with spaces");
+    fs::create_dir_all(nested.join("web")).unwrap();
+    fs::create_dir_all(nested.join("node_modules/hidden")).unwrap();
+    fs::create_dir_all(nested.join("ignored")).unwrap();
+    fs::write(
+        nested.join("Cargo.toml"),
+        "[package]\nname='demo'\nversion='0.1.0'\n",
+    )
+    .unwrap();
+    fs::write(nested.join("package.json"), r#"{"name":"root-js"}"#).unwrap();
+    fs::write(nested.join("web/package.json"), r#"{"name":"web"}"#).unwrap();
+    fs::write(nested.join("node_modules/hidden/package.json"), "{}").unwrap();
+    fs::write(nested.join("ignored/package.json"), "{}").unwrap();
+    fs::write(nested.join(".ignore"), "ignored/\n").unwrap();
+    for arguments in [
+        vec!["-C", "workspace with spaces", "project", "--all", "--json"],
+        vec![
+            "project",
+            "--all",
+            "--directory=workspace with spaces",
+            "--json",
+        ],
+    ] {
+        let output = yoo(root.path(), &arguments);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["schema_version"], 1);
+        let projects = report["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 3);
+        assert_eq!(projects[0]["project"]["language"], "Rust");
+        assert_eq!(projects[1]["project"]["language"], "Node.js");
+    }
+    let output = yoo(
+        root.path(),
+        &[
+            "-C",
+            "workspace with spaces",
+            "-C",
+            "web",
+            "project",
+            "--json",
+        ],
+    );
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["project"]["name"], "web");
+    for arguments in [
+        vec!["-C"],
+        vec!["doctor", "--directory="],
+        vec!["doctor", "--unknown"],
+    ] {
+        assert_eq!(yoo(root.path(), &arguments).status.code(), Some(2));
+    }
+    assert_eq!(
+        yoo(root.path(), &["-C", "missing", "project"])
+            .status
+            .code(),
+        Some(1)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn runtime_requirements_and_snapshot_json_cover_multiple_languages() {
+    let root = tempfile::tempdir().unwrap();
+    let bin = root.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    fs::write(
+        root.path().join("package.json"),
+        r#"{"engines":{"node":">=24 <25"}}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.path().join("pyproject.toml"),
+        "[project]\nrequires-python='>=3.12,<4'\n",
+    )
+    .unwrap();
+    fs::write(
+        root.path().join("go.mod"),
+        "module example.com/demo\ngo 1.24\n",
+    )
+    .unwrap();
+    fake_tool(&bin, "node", "echo v22.0.0");
+    fake_tool(&bin, "npm", "echo 11.0.0");
+    fake_tool(&bin, "python3", "echo 'Python 3.14.0'");
+    fake_tool(&bin, "go", "echo 'go version go1.25.0 linux/amd64'");
+    fake_tool(
+        &bin,
+        "git",
+        "if [ \"$1\" = --version ]; then echo 'git version 2.50.0'; else echo 'fatal: not a git repository (or any of the parent directories): .git' >&2; exit 128; fi",
+    );
+    let run = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_yoo"))
+            .args(arguments)
+            .current_dir(root.path())
+            .env("PATH", &bin)
+            .env("HOME", root.path())
+            .env("USERPROFILE", root.path())
+            .env("XDG_CONFIG_HOME", root.path())
+            .output()
+            .unwrap()
+    };
+    let output = run(&["doctor", "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["summary"]["failed"], 1);
+    assert!(report["checks"].as_array().unwrap().iter().any(|c| {
+        c["status"] == "fail"
+            && c["detail"]
+                .as_str()
+                .unwrap()
+                .contains("package.json engines.node")
+    }));
+    fake_tool(&bin, "node", "echo v24.10.0");
+    for arguments in [vec!["doctor", "--json"], vec!["doctor", "--all", "--json"]] {
+        let output = run(&arguments);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap();
+    }
+    let output = run(&["snapshot", "--json"]);
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["action"], "save");
+    assert_eq!(report["data"]["tools"]["node"], "v24.10.0");
+    assert_eq!(report["data"]["tools"]["python"], "Python 3.14.0");
+    assert!(report["data"]["tools"]["rustc"].is_null());
+    fake_tool(&bin, "node", "echo v24.11.0");
+    let output = run(&["snapshot", "compare", "--current", "--json"]);
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        report["data"]["comparison"]
+            .to_string()
+            .contains("v24.11.0")
+    );
+    let output = run(&["snapshot", "list", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["data"].as_array().unwrap().len(), 1);
+    fs::write(root.path().join(".node-version"), "lts/*\n").unwrap();
+    let output = run(&["doctor", "--json"]);
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["checks"].as_array().unwrap().iter().any(
+        |c| c["status"] == "warn" && c["detail"].as_str().unwrap().contains("cannot evaluate")
+    ));
+}

@@ -1,4 +1,7 @@
 complete -c yoo -f
+complete -c yoo -s C -l directory -r -a '(__fish_complete_directories)' -d 'Inspect a directory'
+complete -c yoo -n '__fish_seen_subcommand_from project doctor' -l all -d 'Include nested projects'
+complete -c yoo -n '__fish_seen_subcommand_from doctor snapshot' -l json -d 'Print machine-readable JSON'
 complete -c yoo -n '__fish_use_subcommand' -a init -d 'Create the default config and sample tip pack'
 complete -c yoo -n '__fish_use_subcommand' -a config -d 'Print the config file location'
 complete -c yoo -n '__fish_use_subcommand' -a doctor -d 'Check tools and project setup'

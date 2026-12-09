@@ -2,7 +2,7 @@
 
 [← Back to yoo](../README.md)
 
-Commands inspect the current directory. Use `cd path/to/project` first; positional project paths are not supported.
+Commands inspect the current directory. Use the global `-C PATH` or `--directory PATH` option to inspect another directory. It works before or after the command; repeated options resolve in order. Paths with spaces should be quoted. Positional project paths are not supported.
 
 | Command | Purpose |
 | --- | --- |
@@ -22,7 +22,7 @@ Commands inspect the current directory. Use `cd path/to/project` first; position
 | `yoo init` / `yoo config` | Create configuration and a sample tip pack / print the configuration file path |
 | `yoo completions SHELL` | Generate Bash, Zsh, Fish, or PowerShell completions |
 
-Useful output flags include `--fast`, `--plain`, `--no-art`, `--theme NAME`, and `--json` for `project` and `fetch`.
+Useful output flags include `--fast`, `--plain`, `--no-art`, `--theme NAME`, and `--json` for `project`, `fetch`, `doctor`, and every `snapshot` action.
 
 ```bash
 yoo doctor
@@ -78,3 +78,45 @@ nested `.gitignore` rules, `.git/info/exclude`, and global Git excludes, and ski
 symlinks and common generated/vendor directories (`target`, `node_modules`,
 `dist`, `build`, `.next`, `.venv`, `venv`, `vendor`, `__pycache__`, `.git`). Counts
 also honor `.ignore` files. Files that cannot be read are skipped.
+
+### Workspaces and runtime requirements
+
+```bash
+yoo -C ~/projects/example project --all
+yoo project --all --json --directory ~/projects/example
+yoo doctor --all --json
+yoo snapshot list --json
+yoo snapshot compare --current --json
+```
+
+`project --all` discovers all supported manifests below the selected directory,
+including multiple languages in one directory. Discovery respects ignore rules,
+skips generated/vendor directories and does not follow directory symlinks.
+Each result contains its own source counts; parent and child counts can overlap.
+`doctor --all` checks each discovered directory and the selected root once.
+Neither command installs dependencies or runs project build scripts.
+
+Doctor checks declared versions from `Cargo.toml` (`rust-version`, including
+workspace inheritance), `rust-toolchain.toml`, `.node-version`, `.nvmrc`,
+`package.json` (`engines.node`), `.python-version`, `pyproject.toml`
+(`project.requires-python`), and `go.mod`. Except for Cargo workspace inheritance,
+these declarations are read from each inspected directory. Missing tools and
+version mismatches fail with installation or version-selection guidance.
+Unsupported range syntax or channel aliases produce an advisory warning;
+for example, `lts/*`, dated nightly channels and Python `~=` need manual review.
+Common numeric pins, minimum versions, comparator ranges, wildcards, caret/tilde
+ranges and Node `||` alternatives are supported. Malformed manifests are not
+validated by this check; use the language's own tooling to validate them.
+
+Snapshots record Git and the tools relevant to every language detected in the
+selected directory, including Node, Python, Go and package managers. Comparisons
+include added, removed and changed tool versions. Older snapshots remain readable.
+Snapshots do not recursively collect nested workspace runtimes.
+
+Doctor and snapshot JSON include `schema_version` and `yoo_version`. Doctor
+returns `checks` and a `summary`, or `reports`, discovery `errors`, and an aggregate
+`summary` with `--all`. Failed doctor checks still produce JSON and exit 1.
+Snapshot JSON wraps results in `action` and `data`; comparison data contains
+`old`, `new`, and `comparison`. Project workspace JSON contains `root`, `projects`,
+and discovery `errors`. Existing single-project and fetch JSON retain their shapes.
+Operational errors are reported on stderr; always check the exit status.

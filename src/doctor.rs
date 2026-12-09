@@ -1,15 +1,18 @@
 use std::path::Path;
 
-use crate::{config, fetch, git};
+use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use crate::{config, fetch, git, toolchain};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Status {
     Pass,
     Warn,
     Fail,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Check {
     pub label: &'static str,
     pub status: Status,
@@ -57,70 +60,68 @@ impl Report {
 }
 
 pub fn collect(directory: &Path) -> Report {
-    let mut checks = vec![command_check("Git", "git", &["--version"])];
-    for (label, program, arguments) in project_tools(directory) {
-        checks.push(command_check(label, program, &arguments));
+    let mut tools = vec![toolchain::git_tool()];
+    tools.extend(toolchain::project_tools(directory));
+    let requirements = toolchain::requirements(directory);
+    let mut checks = Vec::new();
+    for tool in tools {
+        match toolchain::probe(directory, &tool) {
+            Ok(version) => {
+                checks.push(Check {
+                    label: tool.label,
+                    status: Status::Pass,
+                    detail: version.clone(),
+                });
+                for rule in requirements.iter().filter(|r| r.tool == tool.key) {
+                    let (status, detail) = match rule.matches(&version) {
+                        Some(true) => (
+                            Status::Pass,
+                            format!(
+                                "requires {} ({}); installed {version}",
+                                rule.expression, rule.source
+                            ),
+                        ),
+                        Some(false) => (
+                            Status::Fail,
+                            format!(
+                                "requires {} ({}); installed {version}. {}",
+                                rule.expression, rule.source, tool.guidance
+                            ),
+                        ),
+                        None => (
+                            Status::Warn,
+                            format!(
+                                "cannot evaluate requirement `{}` from {} against `{version}`; verify the requirement manually. {}",
+                                rule.expression, rule.source, tool.guidance
+                            ),
+                        ),
+                    };
+                    checks.push(Check {
+                        label: tool.label,
+                        status,
+                        detail,
+                    });
+                }
+            }
+            Err(error) => checks.push(Check {
+                label: tool.label,
+                status: Status::Fail,
+                detail: format!("{error}. {}", tool.guidance),
+            }),
+        }
     }
-
     checks.push(config_check());
     checks.push(project_check(directory));
     checks.push(repository_check(directory));
-
     Report { checks }
 }
 
-type ToolCheck = (&'static str, &'static str, Vec<&'static str>);
-
-fn project_tools(directory: &Path) -> Vec<ToolCheck> {
-    match fetch::detect_project(directory).kind.as_str() {
-        "Rust" => vec![
-            ("Rust compiler", "rustc", vec!["--version"]),
-            ("Cargo", "cargo", vec!["--version"]),
-            ("Rustfmt", "rustfmt", vec!["--version"]),
-            ("Clippy", "cargo", vec!["clippy", "--version"]),
-        ],
-        "Node.js" => {
-            let manager = if directory.join("pnpm-lock.yaml").is_file() {
-                "pnpm"
-            } else if directory.join("yarn.lock").is_file() {
-                "yarn"
-            } else if directory.join("bun.lock").is_file() || directory.join("bun.lockb").is_file()
-            {
-                "bun"
-            } else {
-                "npm"
-            };
-            vec![
-                ("Node.js", "node", vec!["--version"]),
-                ("Package manager", manager, vec!["--version"]),
-            ]
-        }
-        "Python" => vec![(
-            "Python",
-            if cfg!(windows) { "python" } else { "python3" },
-            vec!["--version"],
-        )],
-        "Go" => vec![("Go", "go", vec!["version"])],
-        "Java" => vec![("Java", "java", vec!["--version"])],
-        ".NET" => vec![(".NET SDK", "dotnet", vec!["--version"])],
-        "Zig" => vec![("Zig compiler", "zig", vec!["version"])],
-        "Ruby" => vec![
-            ("Ruby", "ruby", vec!["--version"]),
-            ("Bundler", "bundle", vec!["--version"]),
-        ],
-        "PHP" => vec![
-            ("PHP", "php", vec!["--version"]),
-            ("Composer", "composer", vec!["--version"]),
-        ],
-        "Swift" => vec![("Swift", "swift", vec!["--version"])],
-        "Dart" => vec![("Dart", "dart", vec!["--version"])],
-        "Elixir" => vec![
-            ("Elixir", "elixir", vec!["--version"]),
-            ("Mix", "mix", vec!["--version"]),
-        ],
-        "C/C++" => vec![("CMake", "cmake", vec!["--version"])],
-        _ => Vec::new(),
-    }
+pub fn json_value(report: &Report, directory: &Path) -> serde_json::Value {
+    serde_json::json!({
+        "schema_version": 1, "yoo_version": env!("CARGO_PKG_VERSION"),
+        "directory": directory.display().to_string(), "checks": report.checks,
+        "summary": { "passed": report.pass_count(), "warnings": report.warn_count(), "failed": report.fail_count() }
+    })
 }
 
 pub fn print(report: &Report) {
@@ -149,21 +150,6 @@ pub fn print(report: &Report) {
         println!("Usable setup, with a few optional things to improve.");
     } else {
         println!("Fix the failed checks above, then run `yoo doctor` again.");
-    }
-}
-
-fn command_check(label: &'static str, program: &str, arguments: &[&str]) -> Check {
-    match git::run_command(program, arguments) {
-        Ok(version) => Check {
-            label,
-            status: Status::Pass,
-            detail: version,
-        },
-        Err(error) => Check {
-            label,
-            status: Status::Fail,
-            detail: error.to_string(),
-        },
     }
 }
 
@@ -257,7 +243,7 @@ mod tests {
     #[test]
     fn tools_follow_project_manifests_and_lockfiles() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(project_tools(dir.path()).is_empty());
+        assert!(toolchain::project_tools(dir.path()).is_empty());
         for (manifest, expected) in [
             ("package.json", "node"),
             (
@@ -278,15 +264,15 @@ mod tests {
             ("CMakeLists.txt", "cmake"),
         ] {
             std::fs::write(dir.path().join(manifest), "{}").unwrap();
-            let tools = project_tools(dir.path());
-            assert_eq!(tools[0].1, expected);
+            let tools = toolchain::project_tools(dir.path());
+            assert_eq!(tools[0].program, expected);
             if expected == "zig" {
-                assert_eq!(tools[0].2, vec!["version"]);
+                assert_eq!(tools[0].arguments, vec!["version"]);
             }
             if manifest == "package.json" {
-                assert!(!tools.iter().any(|(_, tool, _)| *tool == "rustc"));
+                assert!(!tools.iter().any(|tool| tool.program == "rustc"));
                 std::fs::write(dir.path().join("pnpm-lock.yaml"), "").unwrap();
-                assert_eq!(project_tools(dir.path())[1].1, "pnpm");
+                assert_eq!(toolchain::project_tools(dir.path())[1].program, "pnpm");
             }
             std::fs::remove_file(dir.path().join(manifest)).unwrap();
         }

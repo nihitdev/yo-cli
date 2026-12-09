@@ -12,7 +12,7 @@ execution errors exit with code 1. `app.rs` coordinates collection and display.
 | Shell completion generation | `src/completions.rs` |
 | Project metadata and source counting | `src/project.rs`, `src/fetch.rs` |
 | Git status | `src/git.rs` |
-| Development tool checks | `src/doctor.rs` |
+| Development tool checks and version requirements | `src/doctor.rs`, `src/toolchain.rs` |
 | Configuration and themes | `src/config.rs`, `src/ui.rs` |
 | Saved project reports | `src/snapshot.rs` |
 | Subprocess execution and cleanup | `src/process.rs`, `src/process_tree.rs` |

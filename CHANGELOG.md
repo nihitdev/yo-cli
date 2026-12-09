@@ -35,6 +35,14 @@ The format follows the spirit of Keep a Changelog: user-visible changes are grou
 
 ## [Unreleased]
 
+### Added
+
+- Inspect another directory with global `-C` / `--directory`, including repeated relative paths.
+- Discover mixed-language and nested projects with `project --all` and check their tools with `doctor --all`.
+- Check declared Rust, Node, Python and Go versions with actionable doctor failures and warnings for unsupported expressions.
+- Capture project-aware runtime and package-manager versions in backwards-compatible snapshots and compare tool changes.
+- Add versioned JSON output for doctor and every snapshot action; document the schemas and refresh shell completions.
+
 ### Release automation
 
 - Canonicalize APT Release bytes before signing and reject differences between Release and the verified InRelease payload.

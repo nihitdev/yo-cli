@@ -216,75 +216,62 @@ fn executable_name(path: &Path) -> Option<String> {
 }
 
 pub fn detect_project(directory: &Path) -> ProjectInfo {
-    let fallback_name = directory_name(directory);
+    detect_projects(directory)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| ProjectInfo {
+            name: directory_name(directory),
+            kind: "Generic directory".into(),
+            manifest: None,
+            version: None,
+            directory: directory.display().to_string(),
+        })
+}
 
+/// All languages in a directory, retaining the established primary precedence.
+pub fn detect_projects(directory: &Path) -> Vec<ProjectInfo> {
+    let mut projects = Vec::new();
+    let name = directory_name(directory);
     if let Some(contents) = read_file(directory.join("Cargo.toml")) {
-        return ProjectInfo {
-            name: find_toml_string(&contents, "name").unwrap_or(fallback_name),
-            kind: "Rust".to_owned(),
-            manifest: Some("Cargo.toml".to_owned()),
+        projects.push(ProjectInfo {
+            name: find_toml_string(&contents, "name").unwrap_or_else(|| name.clone()),
+            kind: "Rust".into(),
+            manifest: Some("Cargo.toml".into()),
             version: find_toml_string(&contents, "version"),
             directory: directory.display().to_string(),
-        };
+        });
     }
-
     if let Some(contents) = read_file(directory.join("package.json")) {
         let package: serde_json::Value = serde_json::from_str(&contents).unwrap_or_default();
-        return ProjectInfo {
+        projects.push(ProjectInfo {
             name: package
                 .get("name")
                 .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-                .unwrap_or(fallback_name),
-            kind: "Node.js".to_owned(),
-            manifest: Some("package.json".to_owned()),
+                .unwrap_or(&name)
+                .to_owned(),
+            kind: "Node.js".into(),
+            manifest: Some("package.json".into()),
             version: package
                 .get("version")
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned),
             directory: directory.display().to_string(),
-        };
+        });
     }
-
-    if directory.join("pyproject.toml").is_file() {
-        return project_from_marker(directory, fallback_name, "Python", "pyproject.toml");
+    for (manifest, kind) in [
+        ("pyproject.toml", "Python"),
+        ("go.mod", "Go"),
+        ("pom.xml", "Java"),
+        ("build.gradle.kts", "Java"),
+        ("build.gradle", "Java"),
+    ] {
+        add_marker(&mut projects, directory, &name, kind, manifest);
     }
-
-    if directory.join("go.mod").is_file() {
-        return project_from_marker(directory, fallback_name, "Go", "go.mod");
+    if let Some(file) = first_project_file(directory, is_dotnet_manifest) {
+        if let Some(file) = file.file_name().and_then(|s| s.to_str()) {
+            add_marker(&mut projects, directory, &name, ".NET", file);
+        }
     }
-
-    if directory.join("pom.xml").is_file()
-        || directory.join("build.gradle").is_file()
-        || directory.join("build.gradle.kts").is_file()
-    {
-        let manifest = if directory.join("pom.xml").is_file() {
-            "pom.xml"
-        } else if directory.join("build.gradle.kts").is_file() {
-            "build.gradle.kts"
-        } else {
-            "build.gradle"
-        };
-        return project_from_marker(directory, fallback_name, "Java", manifest);
-    }
-
-    if let Some(project_file) = first_project_file(directory, |path| {
-        path.extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                extension.eq_ignore_ascii_case("sln") || extension.eq_ignore_ascii_case("csproj")
-            })
-    }) {
-        let manifest = project_file
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(".NET project")
-            .to_owned();
-        return project_from_marker(directory, fallback_name, ".NET", &manifest);
-    }
-
-    // Keep established manifest precedence; inspect markers without executing
-    // project build scripts or inferring a language from arbitrary source files.
     for (manifest, kind) in [
         ("build.zig", "Zig"),
         ("build.zig.zon", "Zig"),
@@ -299,18 +286,60 @@ pub fn detect_project(directory: &Path) -> ProjectInfo {
         ("setup.py", "Python"),
         ("setup.cfg", "Python"),
     ] {
-        if directory.join(manifest).is_file() {
-            return project_from_marker(directory, fallback_name, kind, manifest);
-        }
+        add_marker(&mut projects, directory, &name, kind, manifest);
     }
+    projects
+}
 
-    ProjectInfo {
-        name: fallback_name,
-        kind: "Generic directory".to_owned(),
-        manifest: None,
-        version: None,
-        directory: directory.display().to_string(),
+fn add_marker(
+    projects: &mut Vec<ProjectInfo>,
+    directory: &Path,
+    name: &str,
+    kind: &str,
+    manifest: &str,
+) {
+    if directory.join(manifest).is_file() && !projects.iter().any(|p| p.kind == kind) {
+        projects.push(project_from_marker(
+            directory,
+            name.to_owned(),
+            kind,
+            manifest,
+        ));
     }
+}
+
+fn is_dotnet_manifest(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case("sln") || s.eq_ignore_ascii_case("csproj"))
+}
+
+pub fn is_project_manifest(path: &Path) -> bool {
+    is_dotnet_manifest(path)
+        || path.file_name().and_then(|s| s.to_str()).is_some_and(|s| {
+            matches!(
+                s,
+                "Cargo.toml"
+                    | "package.json"
+                    | "pyproject.toml"
+                    | "go.mod"
+                    | "pom.xml"
+                    | "build.gradle"
+                    | "build.gradle.kts"
+                    | "build.zig"
+                    | "build.zig.zon"
+                    | "Gemfile"
+                    | "composer.json"
+                    | "Package.swift"
+                    | "pubspec.yaml"
+                    | "mix.exs"
+                    | "CMakeLists.txt"
+                    | "requirements.txt"
+                    | "Pipfile"
+                    | "setup.py"
+                    | "setup.cfg"
+            )
+        })
 }
 
 fn project_from_marker(directory: &Path, name: String, kind: &str, manifest: &str) -> ProjectInfo {

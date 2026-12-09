@@ -2,6 +2,15 @@
 
 _yoo() {
   local -a commands themes shells
+  local selected="" word skip=0
+  for word in "${words[@]:1}"; do
+    if ((skip)); then skip=0; continue; fi
+    case "$word" in
+      -C|--directory) skip=1 ;;
+      --directory=*|-*) ;;
+      *) selected="$word"; break ;;
+    esac
+  done
   commands=(
     'init:Create the default config and sample tip pack'
     'config:Print the config file location'
@@ -22,6 +31,7 @@ _yoo() {
   shells=(bash zsh fish powershell)
 
   _arguments -C \
+    '*'{-C,--directory}'[inspect a directory]:directory:_directories' \
     '--fast[skip the typewriter animation]' \
     '--no-art[hide the ASCII logo]' \
     '--plain[disable ANSI colours]' \
@@ -33,12 +43,14 @@ _yoo() {
   case "$state" in
     command) _describe 'command' commands ;;
     args)
-      case "$words[2]" in
-        fetch|status|project)
+      case "$selected" in
+        fetch|status)
           _arguments '--json[machine-readable JSON]' '--no-art[hide art]' '--plain[disable colours]' '--theme[override theme]:theme:($themes)' ;;
+        project) _arguments '--all[discover nested projects]' '--json[machine-readable JSON]' '--no-art[hide art]' '--plain[disable colours]' '--theme[override theme]:theme:($themes)' ;;
+        doctor) _arguments '--all[check nested projects]' '--json[machine-readable JSON]' ;;
         session) _arguments '--minutes[session length]:minutes:' '1:minutes:' ;;
         edit) _arguments '--editor[use a specific editor]:editor:_command_names' ;;
-        snapshot) _values 'action' 'list' 'compare' '--current' ;;
+        snapshot) _values 'action' 'list' 'compare' '--current' '--json' ;;
         completions) _values 'shell' $shells ;;
       esac ;;
   esac
