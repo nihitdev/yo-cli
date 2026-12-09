@@ -29,6 +29,13 @@ const args = process.argv.slice(2);
 const tool = path.basename(process.argv[1]);
 if (tool === 'rpm') {
   fs.appendFileSync(process.env.RPM_CALLS, JSON.stringify(args) + '\\n');
+  if (args.some(arg => ['--import', '--resign', '--checksig'].includes(arg))) {
+    const index = args.indexOf('--dbpath');
+    if (index < 0 || !fs.statSync(args[index + 1]).isDirectory()) {
+      console.error('RPM signing and verification require a writable private database');
+      process.exit(1);
+    }
+  }
   if (args[0] === '-qp') process.stdout.write({ '%{NAME}': 'yoo', '%{ARCH}': 'x86_64', '%{VERSION}-%{RELEASE}': '1.2.3-1' }[args.at(-2)]);
 } else if (tool === 'gpg') {
   if (args.includes('--show-keys')) console.log('fpr:::::::::' + 'A'.repeat(40) + ':');
@@ -51,7 +58,9 @@ if (tool === 'rpm') {
     });
     assert.equal(result.status === 0, scenario === 'valid', result.stderr);
     const rpmCalls = readFileSync(calls, 'utf8').trim().split('\n').map(JSON.parse);
-    assert.ok(rpmCalls.findIndex(x => x[0] === '--import') < rpmCalls.findIndex(x => x.includes('--resign')));
+    assert.ok(rpmCalls.findIndex(x => x.includes('--import')) < rpmCalls.findIndex(x => x.includes('--resign')));
+    const database = rpmCalls.find(x => x.includes('--import'))[1];
+    assert.ok(!existsSync(database), 'temporary RPM database is cleaned up');
     assert.ok(!existsSync(join(output, 'verification-keyring.gpg')));
     if (scenario === 'valid') {
       assert.match(result.stderr, /Good signature/);

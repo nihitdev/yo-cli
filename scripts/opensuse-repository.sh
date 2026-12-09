@@ -20,9 +20,10 @@ package_name=$(basename "$rpm_file")
 
 staging=$(mktemp -d)
 passfile=$(mktemp)
+rpm_db=$(mktemp -d)
 chmod 600 "$passfile"
 printf '%s' "$RPM_SIGNING_PASSPHRASE" > "$passfile"
-trap 'rm -f "$passfile"; rm -rf "$staging"' EXIT HUP INT TERM
+trap 'rm -f "$passfile"; rm -rf "$staging" "$rpm_db"' EXIT HUP INT TERM
 if [[ -d "$output" ]]; then cp -a "$output/." "$staging/"; fi
 mkdir -p "$staging/packages"
 destination="$staging/packages/$package_name"
@@ -33,13 +34,13 @@ public_fingerprint=$(gpg --batch --show-keys --with-colons site/public/rpm/RPM-G
   echo 'RPM_SIGNING_KEY_ID does not match the committed public key' >&2
   exit 1
 }
-rpm --import site/public/rpm/RPM-GPG-KEY-yoo
+rpm --dbpath "$rpm_db" --import site/public/rpm/RPM-GPG-KEY-yoo
 
 cp "$rpm_file" "$destination"
-rpm --define "_gpg_name $RPM_SIGNING_KEY_ID" \
+rpm --dbpath "$rpm_db" --define "_gpg_name $RPM_SIGNING_KEY_ID" \
   --define "_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback --passphrase-file $passfile" \
   --resign "$destination"
-rpm --checksig --verbose "$destination"
+rpm --dbpath "$rpm_db" --checksig --verbose "$destination"
 
 cp site/public/rpm/RPM-GPG-KEY-yoo "$staging/RPM-GPG-KEY-yoo"
 cp packaging/opensuse/yoo.repo "$staging/yoo.repo"
