@@ -24,7 +24,7 @@ Add that line to `~/.bashrc`, `~/.zshrc`, or the appropriate shell startup file 
 ```bash
 curl --proto '=https' --tlsv1.2 -LsSf \
   https://yo-cli.vercel.app/yo-setup |
-  YOO_VERSION=1.1.3 sh
+  YOO_VERSION=1.2.0 sh
 ```
 
 ### Use a custom destination

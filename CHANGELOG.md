@@ -4,36 +4,7 @@ All notable changes to `yoo` are documented here.
 
 The format follows the spirit of Keep a Changelog: user-visible changes are grouped by release and by type.
 
-## [1.1.3] - 2026-10-24
-
-### Changed
-
-- Rewrite the README and npm package guide with copyable install commands, practical command examples, and fresh terminal screenshots.
-- Add a Rust toolchain file, Cargo aliases, contributor documentation, and local repository checks.
-
-### Fixed
-
-- Refresh packaged Bash, Zsh, and Fish completions for snapshot commands, with CI checks for drift.
-- Verify Chocolatey downloads against the executable checksum and include its metadata in release bundles.
-- Keep the Rust 1.85 compatibility check independent of Dependabot action updates.
-
-## [1.1.2] - 2026-09-25
-
-### Added
-
-- Save, list, and compare local project snapshots with `yoo snapshot`.
-
-### Fixed
-
-- Ignore the local `.yoo/` data directory in Git.
-
-## [1.1.1] - 2026-09-06
-
-### Changed
-
-- Expanded release packaging and validation across supported ecosystems.
-
-## [Unreleased]
+## [1.2.0] - 2026-12-09
 
 ### Added
 
@@ -46,7 +17,6 @@ The format follows the spirit of Keep a Changelog: user-visible changes are grou
 ### Release automation
 
 - Canonicalize APT Release bytes before signing and reject differences between Release and the verified InRelease payload.
-
 - Publish the signed APT and openSUSE repositories after GitHub Releases, following Alpine publication.
 - Build and install-test Void XBPS packages from the checkout and attach them to releases.
 - Generate Void templates with SHA-256 source checksums and the correct source directory.
@@ -64,7 +34,7 @@ The format follows the spirit of Keep a Changelog: user-visible changes are grou
 - Preserve all snapshots when concurrent saves select the same timestamp.
 - Avoid repeating project detection and Git inspection when collecting snapshot tool versions.
 
-### Added
+### Git improvements
 
 - Show Git upstream ahead/behind counts, active operations, conflicts, and warnings for large tracked deletions in terminal and JSON project reports.
 - Compare selected snapshot IDs or compare a saved snapshot with the current project without saving another snapshot.
@@ -255,3 +225,32 @@ The format follows the spirit of Keep a Changelog: user-visible changes are grou
 ## [0.1.0]
 
 - Initial crates.io release.
+
+## [1.1.3] - 2026-10-24
+
+### Changed
+
+- Rewrite the README and npm package guide with copyable install commands, practical command examples, and fresh terminal screenshots.
+- Add a Rust toolchain file, Cargo aliases, contributor documentation, and local repository checks.
+
+### Fixed
+
+- Refresh packaged Bash, Zsh, and Fish completions for snapshot commands, with CI checks for drift.
+- Verify Chocolatey downloads against the executable checksum and include its metadata in release bundles.
+- Keep the Rust 1.85 compatibility check independent of Dependabot action updates.
+
+## [1.1.2] - 2026-09-25
+
+### Added
+
+- Save, list, and compare local project snapshots with `yoo snapshot`.
+
+### Fixed
+
+- Ignore the local `.yoo/` data directory in Git.
+
+## [1.1.1] - 2026-09-06
+
+### Changed
+
+- Expanded release packaging and validation across supported ecosystems.

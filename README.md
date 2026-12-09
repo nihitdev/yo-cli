@@ -299,7 +299,7 @@ yoo --version
 ```
 
 ```text
-yoo 1.1.3
+yoo 1.2.0
 ```
 
 [Installation, updates, and removal](docs/installation.md) ·
