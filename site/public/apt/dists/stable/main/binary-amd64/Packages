@@ -61,3 +61,24 @@ Description: Local CLI for project, Git, and development environment information
  completions, and run coding-session timers. No daemon or network service is
  required.
 
+Package: yoo
+Architecture: amd64
+Version: 1.2.0-1
+Priority: optional
+Section: utils
+Maintainer: Nihit <nihitdev@users.noreply.github.com>
+Installed-Size: 2854
+Depends: libc6 (>= 2.34), libgcc-s1
+Suggests: git
+Filename: pool/main/y/yoo/yoo_1.2.0-1_amd64.deb
+Size: 945312
+MD5sum: 40708ee74131e5b4400c3f130b885df9
+SHA1: 51909a9c6a8ab96581dfdc60711dbdf8d30bbe8d
+SHA256: 3ad9b64b6edf021c610920243bef7c74940d97c82da26495a6effb7ff2b03e6f
+SHA512: 8ab26066d56825ad9efbe2d965b404198ddf4bb41e67c4bc21347a28d2a8a5857a7da390400db00cb0eb8b6d8552f3a011c5e78c33a9ceb895c64139c57cf55b
+Homepage: https://nihitdev.github.io
+Description: Local CLI for project, Git, and development environment information.
+ Inspect local projects, Git status and development tools, generate shell
+ completions, and run coding-session timers. No daemon or network service is
+ required.
+

@@ -1,0 +1,84 @@
+Package: yoo
+Architecture: amd64
+Version: 1.0.0-1
+Priority: optional
+Section: utils
+Maintainer: Nihit <nihitdev@users.noreply.github.com>
+Installed-Size: 1217
+Depends: libc6 (>= 2.39), libgcc-s1
+Suggests: git
+Filename: pool/main/y/yoo/yoo_1.0.0-1_amd64.deb
+Size: 436924
+MD5sum: 9b6c6af3f13b7dad3ad717135ea0f6af
+SHA1: 2c905f0dd7d1a9af2b602f1c9a66ff0b791730a7
+SHA256: d52501e851506c18c8590b85d3a699de213d941bc84a7644301f39684a29e7e4
+SHA512: 65155c8fa5c4d86dc340425bc3611ce58d451a1e0bbefc3353866deb2dc3815cb12ff83a2218c26e30c4bea0ebf2f789fe25fb247d978be0a294a4c9281dfcb6
+Homepage: https://nihitdev.github.io
+Description: Local CLI for project, Git, and development environment information.
+ Inspect local projects, Git status and development tools, generate shell
+ completions, and run coding-session timers. No daemon or network service is
+ required.
+
+Package: yoo
+Architecture: amd64
+Version: 1.1.2-1
+Priority: optional
+Section: utils
+Maintainer: Nihit <nihitdev@users.noreply.github.com>
+Installed-Size: 2741
+Depends: libc6 (>= 2.34), libgcc-s1
+Suggests: git
+Filename: pool/main/y/yoo/yoo_1.1.2-1_amd64.deb
+Size: 902936
+MD5sum: 95b5984e310890843723b260c0911244
+SHA1: c2784338abb0658a4c76ff46f5881b25229aa983
+SHA256: d1cc99e462672200b22bf5a52b20cb5be5cc66a7f0dcd92db53c4bb790e01684
+SHA512: 735c651e37b07f7c18ddb065adc84e9559e83984f32ce14c62b21a4f0e311619e3848c26ac041e1958e107e20ef2286b4db85ea000d768a527676940f6c57bea
+Homepage: https://nihitdev.github.io
+Description: Local CLI for project, Git, and development environment information.
+ Inspect local projects, Git status and development tools, generate shell
+ completions, and run coding-session timers. No daemon or network service is
+ required.
+
+Package: yoo
+Architecture: amd64
+Version: 1.1.3-1
+Priority: optional
+Section: utils
+Maintainer: Nihit <nihitdev@users.noreply.github.com>
+Installed-Size: 2778
+Depends: libc6 (>= 2.34), libgcc-s1
+Suggests: git
+Filename: pool/main/y/yoo/yoo_1.1.3-1_amd64.deb
+Size: 916836
+MD5sum: 6eed77f0a169a752c184784cf95aacc6
+SHA1: 7ccb1c6ee5cef409280d7348904c2f48bb82bd8c
+SHA256: 4558ddc199c746106843a07899a1e9f37da8680544e824bb403b868931ee95ae
+SHA512: 9fd1eeacb52c233c5dc9ac504acbc02f926f904cd8ee3d120354003a37dd5017d1b539b01fa0e5fd0f09a85102c16bbaf61ba1c9328cc852270f82b39c5156ff
+Homepage: https://nihitdev.github.io
+Description: Local CLI for project, Git, and development environment information.
+ Inspect local projects, Git status and development tools, generate shell
+ completions, and run coding-session timers. No daemon or network service is
+ required.
+
+Package: yoo
+Architecture: amd64
+Version: 1.2.0-1
+Priority: optional
+Section: utils
+Maintainer: Nihit <nihitdev@users.noreply.github.com>
+Installed-Size: 2854
+Depends: libc6 (>= 2.34), libgcc-s1
+Suggests: git
+Filename: pool/main/y/yoo/yoo_1.2.0-1_amd64.deb
+Size: 945312
+MD5sum: 40708ee74131e5b4400c3f130b885df9
+SHA1: 51909a9c6a8ab96581dfdc60711dbdf8d30bbe8d
+SHA256: 3ad9b64b6edf021c610920243bef7c74940d97c82da26495a6effb7ff2b03e6f
+SHA512: 8ab26066d56825ad9efbe2d965b404198ddf4bb41e67c4bc21347a28d2a8a5857a7da390400db00cb0eb8b6d8552f3a011c5e78c33a9ceb895c64139c57cf55b
+Homepage: https://nihitdev.github.io
+Description: Local CLI for project, Git, and development environment information.
+ Inspect local projects, Git status and development tools, generate shell
+ completions, and run coding-session timers. No daemon or network service is
+ required.
+

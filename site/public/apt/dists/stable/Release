@@ -2,19 +2,19 @@ Acquire-By-Hash: yes
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Tue, 08 Dec 2026 12:07:46 +0000
+Date: Wed, 09 Dec 2026 13:46:55 +0000
 Label: yoo
 Origin: yoo
 Suite: stable
 MD5Sum:
- da7f036947d0c621ce9bb04932019685             2550 main/binary-amd64/Packages
- 5c6d63a5d77b381161359413d2d64dbb              999 main/binary-amd64/Packages.gz
+ 6a2df2083001d69bbc344b5dd7622d67             3400 main/binary-amd64/Packages
+ 61fc5075cdf53952187211d349d57c86             1195 main/binary-amd64/Packages.gz
 SHA1:
- c01bf219c44a4b65db9ebd4cb2af9d27bb30ed10             2550 main/binary-amd64/Packages
- 9071f096fcc91411dd5a30adba6314d89cefe3e3              999 main/binary-amd64/Packages.gz
+ 37cf198c0af16c9a114c28cde8c471a9459e4149             3400 main/binary-amd64/Packages
+ ff7be5934a2937948341438a13827f0966e171ef             1195 main/binary-amd64/Packages.gz
 SHA256:
- 3c517ced47943653d3b44000e4bae4924d88c780b122fd724ab1539265d06e43             2550 main/binary-amd64/Packages
- 6ea44d6731f47a4be2bd0248d16735e0db1d71ca5fc421ac237a7613b94cf4d4              999 main/binary-amd64/Packages.gz
+ ebab932687e796177e772a4d5e2ca988994b973eaff628e4ff2bb9c91302da9e             3400 main/binary-amd64/Packages
+ db50b38b15de0371f1d4a46194c5e86c72d8001ed5ae051540f10ebac769cd0a             1195 main/binary-amd64/Packages.gz
 SHA512:
- 68f1f004f20535a1d4e7099e63d29d5e44691bbaa228d1fda631e6a8b6d5f275deee40f142148f1d701beb9bd860cd3f18fa916bdeb366fc8995f1e424d6e918             2550 main/binary-amd64/Packages
- d8bb93ba4a395fcfbd55d57a56072b1083557f2b938d2f256f9a64b77ce642ec5795d325a4c70e9164721553c2da817021a8f87eede0ee47b4dd13135cec6e20              999 main/binary-amd64/Packages.gz
+ ad935d821b8a2c9de33fb6cd3430b45bbea1a85427bd2dd7cfd0f7bd5afad270cbc0479458df3795133976df57252abe6b19a0a59f7138ba21c0f1f9e58ac8c2             3400 main/binary-amd64/Packages
+ 723709674b4474e16cadd002bae0658da10c1fe6e336c50e15e83da7fcbbd571ebdf51ce856c3c879827df382ddbc68e08b6f3bdc08f833cfc181d2bf434b41f             1195 main/binary-amd64/Packages.gz
