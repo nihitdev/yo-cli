@@ -1,6 +1,6 @@
 # Generated from this template by the release metadata job.
 pkgname=yoo
-version=1.1.3
+version=1.2.0
 revision=1
 wrksrc="yo-cli-${version}"
 build_style=cargo
@@ -11,7 +11,7 @@ maintainer="Nihit <nihitdev@users.noreply.github.com>"
 license="GPL-3.0-or-later"
 homepage="https://github.com/nihitdev/yo-cli"
 distfiles="https://github.com/nihitdev/yo-cli/archive/refs/tags/v${version}.tar.gz"
-checksum=4e354bf3e1543bd712af32af41d47575e6d82589c669338f7730a676ece36ffb
+checksum=39bc8e32ca65eb2b55e4bff48cee6f561b9368d845fc0bb5989e33212720c47c
 
 post_install() {
 	vlicense LICENSE

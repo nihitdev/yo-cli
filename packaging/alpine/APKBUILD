@@ -1,7 +1,7 @@
 # Maintainer: Nihit <nihitdev@users.noreply.github.com>
 
 pkgname=yoo
-pkgver=1.0.0
+pkgver=1.2.0
 pkgrel=0
 pkgdesc="Local-first developer session starter and project inspector"
 url="https://github.com/nihitdev/yo-cli"
@@ -23,5 +23,5 @@ package() {
 	install -Dm644 README.md "$pkgdir/usr/share/doc/yoo/README.md"
 }
 sha512sums="
-a4f3987032771eecc373e4be36d6e096aebfb6f9701e614e447e6c63f7b9eaceb9f792a2c50044fe8bc99de9418f817b05c0c3aaef76e96c00bae451f92cca83  yoo-1.0.0.tar.gz
+b86d229dd8908b1500dda675c708b43bba253f8c02f489d60b4353ae313be8677a97325b036bc950d8083f1827fe11af8d9e3ca57e7ff706c33a1cad2df54dc3  yoo-1.2.0.tar.gz
 "
