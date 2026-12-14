@@ -20,7 +20,7 @@ export function eligibility(pr, files, commits, repository, branch) {
     const declared = [...metadata.matchAll(/^\s+update-type: (\S+)\s*$/gm)].map(m => m[1]);
     if (declared.length === count) return declared;
     // Security-update commits omit update-type. Verify every explicit version pair instead.
-    const pairs = [...message.matchAll(/\bfrom (\d+)\.(\d+)\.(\d+) to (\d+)\.(\d+)\.(\d+)(?=[.\s]|$)/g)];
+    const pairs = [...message.split('\n').slice(1).join('\n').matchAll(/\bfrom (\d+)\.(\d+)\.(\d+) to (\d+)\.(\d+)\.(\d+)(?=[.\s]|$)/g)];
     if (pairs.length !== count) return ['unknown'];
     return pairs.map(pair => {
       const [major, minor, patch, nextMajor, nextMinor, nextPatch] = pair.slice(1).map(Number);
