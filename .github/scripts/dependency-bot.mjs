@@ -15,7 +15,18 @@ export function eligibility(pr, files, commits, repository, branch) {
   const messages = commits.filter(c => c.author?.login === 'dependabot[bot]').map(c => c.commit.message);
   const types = messages.flatMap(message => {
     const metadata = message.match(/\nupdated-dependencies:\n([\s\S]*?)\n\.\.\.(?:\n|$)/)?.[1] ?? '';
-    return [...metadata.matchAll(/^\s+update-type: (\S+)\s*$/gm)].map(m => m[1]);
+    const count = [...metadata.matchAll(/^- dependency-name: /gm)].length;
+    if (!count) return ['unknown'];
+    const declared = [...metadata.matchAll(/^\s+update-type: (\S+)\s*$/gm)].map(m => m[1]);
+    if (declared.length === count) return declared;
+    // Security-update commits omit update-type. Verify every explicit version pair instead.
+    const pairs = [...message.matchAll(/\bfrom (\d+)\.(\d+)\.(\d+) to (\d+)\.(\d+)\.(\d+)(?=[.\s]|$)/g)];
+    if (pairs.length !== count) return ['unknown'];
+    return pairs.map(pair => {
+      const [major, minor, patch, nextMajor, nextMinor, nextPatch] = pair.slice(1).map(Number);
+      if (major !== nextMajor || nextMinor < minor || (nextMinor === minor && nextPatch < patch)) return 'major-or-downgrade';
+      return nextMinor > minor ? 'version-update:semver-minor' : 'version-update:semver-patch';
+    });
   });
   if (!types.length || types.some(t => !['version-update:semver-patch', 'version-update:semver-minor'].includes(t))) return 'Major, unclassified, or non-version updates need maintainer review';
   return null;
