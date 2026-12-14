@@ -96,3 +96,30 @@ tips:
   - Test loading, error, and empty states.
   - Check the browser console before guessing.
 ```
+
+## Automatic dependency maintenance
+
+The **Dependency bot** workflow handles same-repository Dependabot patch and
+minor updates to Cargo/npm manifests and lockfiles. It requests CodeRabbit
+reviews, runs GitHub's dependency vulnerability scan, checks all platform CI,
+and requires the full package matrix for Cargo changes. It refreshes stale
+branches and explicitly dispatches checks after bot-generated updates. It merges
+one PR at a time against the current default branch and leaves an approval with
+its policy-review evidence. Main-branch CI and Cargo vendor refreshes are also
+explicitly dispatched after merging, because merges using `GITHUB_TOKEN` do not
+trigger push workflows.
+
+Major updates, workflow/action changes, human or fork PRs, unrelated manifest
+edits, failed or missing checks, conflicts and unresolved review findings remain
+open. CodeRabbit is advisory: skipped or rate-limited reviews are never described
+as an AI approval; the dependency bot's approval is based on its dependency
+policy, vulnerability scan and actual CI results. Privileged bot runs load only
+default-branch policy and never execute PR code or consume PR artifacts. PR code
+is tested separately with read-only permissions.
+
+The workflow runs after CI and packaging, when a PR changes, every 15 minutes,
+and on manual dispatch. Its Actions summary explains which PRs merged or are
+waiting. Disable `.github/workflows/dependency-bot.yml` in Actions to pause it.
+`refresh-vendor.yml` keeps the committed openSUSE vendor bundle aligned with
+merged Cargo changes. Existing release publishers keep their direct-push behavior;
+this setup does not add a branch rule that would block their commits.
