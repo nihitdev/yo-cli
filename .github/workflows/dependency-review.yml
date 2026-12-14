@@ -1,0 +1,38 @@
+name: Dependency review
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      pull_number:
+        description: Pull request to scan
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  dependencies:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve dependency comparison
+        id: refs
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const number = context.payload.pull_request?.number ?? Number(context.payload.inputs?.pull_number);
+            if (!Number.isSafeInteger(number) || number <= 0) throw new Error('A valid pull request number is required');
+            const {data: pr} = await github.rest.pulls.get({...context.repo, pull_number: number});
+            if (pr.base.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) throw new Error('Unexpected base repository');
+            if (context.eventName === 'workflow_dispatch' && pr.head.sha !== context.sha) throw new Error('PR head changed; scan the current branch');
+            core.setOutput('base', pr.base.sha);
+            core.setOutput('head', pr.head.sha);
+      - uses: actions/dependency-review-action@v5.0.1
+        with:
+          base-ref: ${{ steps.refs.outputs.base }}
+          head-ref: ${{ steps.refs.outputs.head }}
+          fail-on-severity: high
+          comment-summary-in-pr: never
