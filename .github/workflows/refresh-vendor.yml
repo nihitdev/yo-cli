@@ -1,0 +1,39 @@
+name: Refresh Cargo vendor bundle
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-cargo-vendor
+  cancel-in-progress: false
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Commit refreshed dependency sources
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            bash scripts/opensuse-vendor.sh
+            git add packaging/opensuse/vendor.tar.zst
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m 'Refresh vendored Cargo dependencies'
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          echo 'Branch kept changing; retry the vendor refresh.' >&2
+          exit 1
