@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  review_status: true
+  fail_commit_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_usernames: []
+    auto_pause_after_reviewed_commits: 0
+  path_instructions:
+    - path: "Cargo.*"
+      instructions: "Preserve Rust 1.85 support. Check dependency compatibility, licensing and security, and verify dependency changes. The openSUSE vendor bundle is regenerated automatically after dependency merges by refresh-vendor.yml."
+    - path: "site/package*.json"
+      instructions: "Check Next.js and eslint-config-next compatibility, React peer dependencies, Node 24 support, and unintended lifecycle script changes."
