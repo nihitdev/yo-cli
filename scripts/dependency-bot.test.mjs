@@ -53,9 +53,14 @@ test('manifest policy permits version edits but blocks scripts, toolchain and fe
 });
 
 test('security updates without update-type still require every version pair to be non-major', () => {
-  const security = (subject, names) => ({author: {login: 'dependabot[bot]'}, commit: {message: `${subject}\n---\nupdated-dependencies:\n${names.map(name => `- dependency-name: ${name}\n  dependency-type: indirect`).join('\n')}\n...\n`}});
+  const security = (subject, names) => ({author: {login: 'dependabot[bot]'}, commit: {message: `Security update\n\n${subject}\n---\nupdated-dependencies:\n${names.map(name => `- dependency-name: ${name}\n  dependency-type: indirect`).join('\n')}\n...\n`}});
   assert.equal(eligible(pr, files, [security('Bumps cross-spawn from 7.0.6 to 7.1.2.', ['cross-spawn'])]), null);
   assert.ok(eligible(pr, files, [security('Updates minimatch from 10.2.6 to 11.0.13\nUpdates eslint from 8.72.2 to 8.75.0', ['minimatch','eslint'])]));
   assert.ok(eligible(pr, files, [security('Bumps a from 1.0.0 to 1.1.0', ['a','b'])]));
   assert.ok(eligible(pr, files, [security('Bumps a from 1.2.0 to 1.1.0', ['a'])]));
+});
+
+test('real security commit subject and body duplicate the version pair', () => {
+  const commit = {author: {login: 'dependabot[bot]'}, commit: {message: 'chore(deps): bump cross-spawn from 7.0.6 to 7.1.2 in /site\n\nBumps [cross-spawn](url) from 7.0.6 to 7.1.2.\n\n---\nupdated-dependencies:\n- dependency-name: cross-spawn\n  dependency-version: 7.1.2\n  dependency-type: indirect\n...\n'}};
+  assert.equal(eligible(pr, files, [commit]), null);
 });
