@@ -79,6 +79,11 @@ export function checksReady(checks, statuses, cargo) {
   return {ready: !missing.length && !failing.length && !requiredFailed.length && !statusFailures.length, missing};
 }
 
+export function retryableCancellation(jobs) {
+  return jobs.some(job => job.conclusion === 'cancelled') &&
+    jobs.every(job => ['success', 'skipped', 'neutral', 'cancelled'].includes(job.conclusion));
+}
+
 export function reviewBlocker(data) {
   if (data.reviewThreads.pageInfo.hasNextPage || data.reviews.pageInfo.hasPreviousPage) return true;
   if (data.reviewThreads.nodes.some(t => !t.isResolved && !t.isOutdated)) return true;
@@ -148,6 +153,18 @@ export async function run({github, context, core}) {
         body: `${ciMarker}\nStarted CI and dependency security scanning${cargo ? ', including all package builds' : ''} on the current branch. These checks also run after automated branch updates.`});
       summary.push(`#${pull_number}: started checks`);
       continue;
+    }
+    if (!gate.ready) {
+      const {data: runs} = await github.rest.actions.listWorkflowRuns({...repo, workflow_id: 'ci.yml', head_sha: head, per_page: 10});
+      const run = runs.workflow_runs[0];
+      if (run?.status === 'completed' && ['failure', 'cancelled'].includes(run.conclusion) && run.run_attempt < 3) {
+        const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {...repo, run_id: run.id, per_page: 100});
+        if (retryableCancellation(jobs)) {
+          await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs', {...repo, run_id: run.id});
+          summary.push(`#${pull_number}: retrying interrupted CI jobs (attempt ${run.run_attempt + 1})`);
+          continue;
+        }
+      }
     }
     if (!gate.ready || !comments.some(c => c.user.login === 'github-actions[bot]' && c.body?.includes(reviewMarker))) {
       summary.push(`#${pull_number}: waiting for checks/review`); continue;
