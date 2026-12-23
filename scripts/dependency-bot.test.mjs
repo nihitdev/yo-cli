@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {eligibility, checksReady, reviewBlocker, manifestChangeSafe, CI_CHECKS, PACKAGE_CHECKS} from '../.github/scripts/dependency-bot.mjs';
+import {retryableCancellation, eligibility, checksReady, reviewBlocker, manifestChangeSafe, CI_CHECKS, PACKAGE_CHECKS} from '../.github/scripts/dependency-bot.mjs';
 const pr = {user: {login: 'dependabot[bot]'}, state: 'open', draft: false, base: {ref: 'main'}, head: {repo: {full_name: 'nihitdev/yo-cli'}}};
 const files = [{filename: 'Cargo.lock', status: 'modified'}];
 const commit = type => ({author: {login: 'dependabot[bot]'}, commit: {message: `update\n---\nupdated-dependencies:\n- dependency-name: serde\n  update-type: version-update:semver-${type}\n...\n`}});
@@ -63,4 +63,11 @@ test('security updates without update-type still require every version pair to b
 test('real security commit subject and body duplicate the version pair', () => {
   const commit = {author: {login: 'dependabot[bot]'}, commit: {message: 'chore(deps): bump cross-spawn from 7.0.6 to 7.1.2 in /site\n\nBumps [cross-spawn](url) from 7.0.6 to 7.1.2.\n\n---\nupdated-dependencies:\n- dependency-name: cross-spawn\n  dependency-version: 7.1.2\n  dependency-type: indirect\n...\n'}};
   assert.equal(eligible(pr, files, [commit]), null);
+});
+
+test('retry interrupted CI without retrying or accepting genuine failures', () => {
+ assert.equal(retryableCancellation([{conclusion:'success'},{conclusion:'cancelled'}]),true);
+ assert.equal(retryableCancellation([{conclusion:'failure'},{conclusion:'cancelled'}]),false);
+ assert.equal(retryableCancellation([{conclusion:'success'}]),false);
+ assert.equal(retryableCancellation([{conclusion:null},{conclusion:'cancelled'}]),false);
 });
